@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Easy Fill &amp; Sign PDF Online - DTS</title>
+    <meta name="description" content="Sign PDF documents online for free with DTS. Type your signature, draw with touchpad or mouse, or upload signature image with automatic white paper background removal.">
+
+    <!-- Fonts: Inter + All 12 Signature Cursive Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Cedarville+Cursive&family=Dancing+Script:wght@600&family=Give+You+Glory&family=Inter:wght@400;500;600;700;800&family=Kristi&family=Mr+De+Haviland&family=Norican&family=Over+the+Rainbow&family=Reenie+Beanie&family=Satisfy&family=Stalemate&family=Zeyada&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome 6 for crisp icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- PDF.js, PDF-Lib and Tesseract.js Engines -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <!-- Main Navigation Header -->
+    <header class="main-header">
+        <a href="#" class="brand">
+            <div class="brand-logo-icon">DTS</div>
+            <span class="brand-text">DTS</span>
+            <span class="brand-badge">PDF Fill &amp; Sign</span>
+        </a>
+        <div class="header-right">
+            <button id="uploadAnotherDocBtn" class="header-btn" title="Open new document">
+                <i class="fa-solid fa-folder-open"></i> Open PDF
+            </button>
+        </div>
+    </header>
+
+    <!-- Upload Landing Screen (Visible on start) -->
+    <section id="uploadView" class="upload-container">
+        <div class="upload-header">
+            <h1>Fill &amp; Sign PDF</h1>
+            <p>Fill out and sign your PDF documents with legally binding electronic signatures.</p>
+        </div>
+
+        <div id="uploadDropArea" class="upload-card">
+            <div class="upload-icon-circle">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <button type="button" class="upload-main-btn">Upload PDF file</button>
+            <div class="upload-subtext">or drop PDF file here to begin</div>
+            <input type="file" id="mainPdfFileInput" accept=".pdf" style="display: none;">
+        </div>
+
+        <div class="blank-doc-link-wrap">
+            <a href="javascript://" id="startBlankDocBtn" class="blank-doc-link">
+                <i class="fa-solid fa-file-signature"></i> or start with a sample authorization document
+            </a>
+        </div>
+    </section>
+
+    <!-- Editor Workspace (Visible once document is loaded) -->
+    <div id="editorView">
+        <!-- Sticky Tool Ribbon -->
+        <div class="tools-menu-bar">
+            <div class="tools-group">
+                <button type="button" class="tool-btn" data-tool="text" id="toolbarTextBtn" title="Full PDF text editing (click existing text to edit inline, or click anywhere to add text)">
+                    <i class="fa-solid fa-font"></i> <span>Text</span>
+                </button>
+                <button type="button" class="tool-btn" data-tool="add-text" id="toolbarAddTextBtn" title="Add new text box anywhere on page">
+                    <i class="fa-solid fa-i-cursor"></i> <span>Add Text</span>
+                </button>
+                <button type="button" class="tool-btn" data-tool="link" title="Add links">
+                    <i class="fa-solid fa-link"></i> <span>Link</span>
+                </button>
+                <button type="button" class="tool-btn" data-tool="forms" title="Fill forms">
+                    <i class="fa-solid fa-square-check"></i> <span>Forms</span>
+                </button>
+                <!-- Images Dropdown Button Group -->
+                <div id="imagesDropdownBtnGroup" class="sign-dropdown-container">
+                    <button type="button" class="tool-btn" data-tool="image" id="toolbarImageBtn" title="Add images to PDF">
+                        <i class="fa-regular fa-image"></i> <span>Images</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
+                    </button>
+                    <div class="sign-dropdown-menu image-opts">
+                        <div class="dropdown-section-title">Saved Images</div>
+                        <ul class="scrollable-entries" id="savedImagesList">
+                            <!-- Populated with recent/saved images from localStorage -->
+                        </ul>
+                        <div class="dropdown-divider"></div>
+                        <div class="new-signature-action">
+                            <button type="button" class="new-signature-btn" id="newImageUploadBtn">
+                                <i class="fa-solid fa-plus"></i> New Image
+                            </button>
+                            <input type="file" id="toolbarImageInput" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp" style="display: none;">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Signature Dropdown Button Group -->
+                <div id="signDropdownBtnGroup" class="sign-dropdown-container">
+                    <button type="button" class="tool-btn active" data-tool="sign" title="Create or place signature">
+                        <i class="fa-solid fa-signature"></i> <span>Sign</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
+                    </button>
+                    <div class="sign-dropdown-menu sign-opts">
+                        <ul class="scrollable-entries">
+                            <!-- Populated with saved signatures and initials from localStorage -->
+                        </ul>
+                        <div class="dropdown-divider"></div>
+                        <div class="new-signature-action">
+                            <button type="button" class="new-signature-btn" id="add-signature-link">
+                                <i class="fa-solid fa-plus"></i> New Signature
+                            </button>
+                            <button type="button" class="new-signature-btn secondary-btn" id="add-initials-link">
+                                <i class="fa-solid fa-font"></i> New Initials
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Date Stamp Dropdown Button Group -->
+                <div id="dateDropdownBtnGroup" class="sign-dropdown-container">
+                    <button type="button" class="tool-btn" data-tool="date" title="Insert date stamp">
+                        <i class="fa-regular fa-calendar-days"></i> <span>Date</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
+                    </button>
+                    <div class="sign-dropdown-menu date-opts">
+                        <div class="dropdown-section-title">Select Date Format</div>
+                        <ul class="scrollable-entries date-format-list" id="dateFormatList">
+                            <!-- Populated dynamically with today's formatted dates -->
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Symbols (Checkmarks, Cross, Dot) Dropdown Button Group -->
+                <div id="symbolDropdownBtnGroup" class="sign-dropdown-container">
+                    <button type="button" class="tool-btn" data-tool="symbol" title="Insert checkmark, cross, or dot">
+                        <i class="fa-solid fa-check"></i> <span>Symbols</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
+                    </button>
+                    <div class="sign-dropdown-menu symbol-opts">
+                        <div class="dropdown-section-title">Select Symbol</div>
+                        <div class="symbol-grid">
+                            <button type="button" class="symbol-choice-btn" data-symbol="✓" title="Checkmark (✓)">
+                                <i class="fa-solid fa-check"></i>
+                            </button>
+                            <button type="button" class="symbol-choice-btn" data-symbol="✗" title="Cross (✗)">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                            <button type="button" class="symbol-choice-btn" data-symbol="●" title="Black Dot (●)">
+                                <i class="fa-solid fa-circle" style="font-size: 12px;"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="button" class="tool-btn" data-tool="whiteout" id="toolbarWhiteoutBtn" title="Whiteout content">
+                    <i class="fa-solid fa-eraser"></i> <span>Whiteout</span>
+                </button>
+                <button type="button" class="tool-btn" data-tool="annotate" title="Annotate">
+                    <i class="fa-solid fa-highlighter"></i> <span>Annotate</span>
+                </button>
+                <button type="button" class="tool-btn" data-tool="shapes" title="Draw shapes">
+                    <i class="fa-solid fa-shapes"></i> <span>Shapes</span>
+                </button>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div class="tools-group">
+                <button type="button" class="tool-btn" id="zoomOutHeaderBtn" title="Zoom out"><i class="fa-solid fa-minus"></i></button>
+                <button type="button" class="tool-btn" id="zoomInHeaderBtn" title="Zoom in"><i class="fa-solid fa-plus"></i></button>
+            </div>
+        </div>
+
+        <!-- Canvas Pages & Thumbnail Sidebar Layout -->
+        <div class="editor-workspace">
+            <main id="edit-pages">
+                <!-- Multi-page rendered canvases injected here by PDFViewer -->
+            </main>
+
+            <!-- Navigation Page Thumbnail Sidebar -->
+            <aside id="navigationSidePanel">
+                <div class="sidebar-title">Pages</div>
+                <div id="pdf-thumbnail-list" class="pdf-thumb-list"></div>
+            </aside>
+        </div>
+
+        <!-- Floating Apply Changes Bar at Bottom -->
+        <div class="bottom-fixed-bar">
+            <div class="submit-button-container">
+                <button type="button" class="apply-changes-btn" id="save-pdf-btn">
+                    Apply changes <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Signature Modal (Type, Draw, Upload, Camera) -->
+    <div id="createSignatureModal" class="modal-overlay" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <div class="modal-title" id="signatureModalTitle">Create signature</div>
+                <button type="button" class="modal-close-btn" data-dismiss="modal">&times;</button>
+            </div>
+            
+            <div class="modal-body">
+                <div class="modal-top-bar">
+                    <label class="save-signature-checkbox">
+                        <input type="checkbox" id="saveSignatureCheck" checked> Save signature
+                    </label>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <ul id="signatureNavTabs" class="nav-tabs">
+                    <li class="active"><a href="#" data-target="#signature-typed"><i class="fa-solid fa-keyboard"></i> Type</a></li>
+                    <li><a href="#" data-target="#signature-drawn"><i class="fa-solid fa-signature"></i> Draw</a></li>
+                    <li><a href="#" data-target="#signature-upload"><i class="fa-regular fa-image"></i> Upload Image</a></li>
+                    <li><a href="#" data-target="#signature-camera"><i class="fa-solid fa-camera"></i> Camera</a></li>
+                </ul>
+
+                <!-- Tab Content Panes -->
+                <div id="signatureTabContent" class="tab-content">
+                    
+                    <!-- Tab 1: Type Signature -->
+                    <div id="signature-typed" class="tab-pane active">
+                        <div class="type-input-group">
+                            <input type="text" id="signatureName" class="type-input" value="Alex Appleseed" placeholder="Type your name">
+                        </div>
+
+                        <!-- 7 Signature Color Swatches -->
+                        <div class="signatureColorPicker" id="signatureTypeColorPicker">
+                            <i style="color: #4d6de6" class="fa-solid fa-circle" title="Royal Blue"></i>
+                            <i style="color: #2b4ea1" class="fa-solid fa-circle" title="Navy Blue"></i>
+                            <i style="color: #3524fe" class="fa-solid fa-circle" title="Indigo"></i>
+                            <i style="color: #0000FF" class="fa-solid fa-circle" title="Pure Blue"></i>
+                            <i style="color: #555555" class="fa-solid fa-circle" title="Dark Gray"></i>
+                            <i style="color: #333333" class="fa-solid fa-circle" title="Charcoal"></i>
+                            <i style="color: #000000" class="fa-solid fa-circle active" title="Black"></i>
+                        </div>
+
+                        <!-- 12 Cursive Signature Font Previews -->
+                        <div id="signaturePreviewWrap"></div>
+                    </div>
+
+                    <!-- Tab 2: Draw Signature -->
+                    <div id="signature-drawn" class="tab-pane">
+                        <div class="signatureColorPicker" id="signatureDrawColorPicker">
+                            <i style="color: #4d6de6" class="fa-solid fa-circle"></i>
+                            <i style="color: #2b4ea1" class="fa-solid fa-circle"></i>
+                            <i style="color: #3524fe" class="fa-solid fa-circle"></i>
+                            <i style="color: #0000FF" class="fa-solid fa-circle"></i>
+                            <i style="color: #555555" class="fa-solid fa-circle"></i>
+                            <i style="color: #333333" class="fa-solid fa-circle"></i>
+                            <i style="color: #000000" class="fa-solid fa-circle active"></i>
+                        </div>
+                        <p style="color: #6b7280; font-size: 13px; text-align: center; margin-bottom: 12px;">Sign your name using your mouse, trackpad, or touch screen.</p>
+                        
+                        <div class="draw-pad-wrapper">
+                            <a href="javascript://" id="signaturePadClearBtn"><i class="fa-solid fa-arrow-rotate-left"></i> Clear</a>
+                            <canvas id="signaturePadCanvas" width="800" height="280"></canvas>
+                        </div>
+
+                        <div class="modal-tab-footer">
+                            <button type="button" class="save-tab-btn" id="saveDrawnSignatureBtn">Save &amp; Place Signature</button>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Upload Image Signature (3-Version Mode: Original, Transparent A, Transparent B) -->
+                    <div id="signature-upload" class="tab-pane">
+                        <div class="upload-drop-zone" id="signatureUploadDropZone">
+                            <i class="fa-solid fa-file-arrow-up" style="font-size: 36px; color: var(--accent); margin-bottom: 12px;"></i>
+                            <h4 style="font-size: 15px; font-weight: 600; margin-bottom: 6px;">Click or drag &amp; drop an image file</h4>
+                            <p style="font-size: 12px; color: #6b7280;">Supports JPG, PNG, WEBP, GIF, BMP. White paper background is automatically removed!</p>
+                            <input type="file" id="signatureFileInput" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp" style="display: none;">
+                        </div>
+
+                        <div id="uploadPreviewContainer" class="upload-preview-area" style="display: none;">
+                            <div class="preview-header-bar">
+                                <span class="preview-header-title"><i class="fa-solid fa-layer-group"></i> Select Signature Version:</span>
+                                <button type="button" class="btn-xs" id="changeUploadedImageBtn"><i class="fa-solid fa-arrow-rotate-left"></i> Change Image</button>
+                            </div>
+                            
+                            <!-- 3 Version Cards Grid -->
+                            <div class="signature-image-version-grid" id="signatureImageVersionGrid">
+                                <!-- Card 1: Original -->
+                                <div class="signature-image-version-card" id="signatureImageOriginal" data-version="original">
+                                    <div class="version-preview-box">
+                                        <img src="" alt="Original" class="version-preview-img">
+                                    </div>
+                                    <div class="version-meta">
+                                        <div class="version-name">Original</div>
+                                        <div class="version-desc">As uploaded</div>
+                                    </div>
+                                    <div class="version-check"><i class="fa-solid fa-check"></i></div>
+                                </div>
+
+                                <!-- Card 2: Transparent A (Light/White knockout) -->
+                                <div class="signature-image-version-card" id="signatureImageOptimized0" data-version="transparentA">
+                                    <div class="version-preview-box">
+                                        <img src="" alt="Transparent A" class="version-preview-img">
+                                    </div>
+                                    <div class="version-meta">
+                                        <div class="version-name">Transparent A</div>
+                                        <div class="version-desc">White paper removed</div>
+                                    </div>
+                                    <div class="version-check"><i class="fa-solid fa-check"></i></div>
+                                </div>
+
+                                <!-- Card 3: Transparent B (Adaptive threshold + contrast) -->
+                                <div class="signature-image-version-card active" id="signatureImageOptimized1" data-version="transparentB">
+                                    <div class="version-preview-box">
+                                        <img src="" alt="Transparent B" class="version-preview-img">
+                                    </div>
+                                    <div class="version-meta">
+                                        <div class="version-name">Transparent B</div>
+                                        <div class="version-desc">Clean paper &amp; shadows</div>
+                                    </div>
+                                    <div class="version-check"><i class="fa-solid fa-check"></i></div>
+                                </div>
+                            </div>
+
+                            <!-- Optional fine-tuning threshold slider -->
+                            <div class="upload-fine-tune-bar">
+                                <label for="uploadThresholdSlider"><i class="fa-solid fa-sliders"></i> Background Sensitivity:</label>
+                                <input type="range" id="uploadThresholdSlider" min="100" max="240" value="185" step="5">
+                                <span id="uploadThresholdValue">185</span>
+                            </div>
+
+                            <div class="modal-tab-footer">
+                                <button type="button" class="save-tab-btn" id="saveUploadedSignatureBtn">
+                                    <i class="fa-solid fa-check"></i> Use This Signature
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 4: Camera Signature Capture -->
+                    <div id="signature-camera" class="tab-pane">
+                        <div class="camera-container">
+                            <p id="cameraStatusNotice" style="color: #6b7280; font-size: 13px; margin-bottom: 10px;">Hold your signed paper in front of the camera:</p>
+                            <video id="signatureCameraVideo" class="camera-video-stream" autoplay playsinline></video>
+                            
+                            <div class="camera-controls">
+                                <button type="button" id="signatureCameraCaptureBtn" class="camera-capture-btn">
+                                    <i class="fa-solid fa-camera"></i> Take Snapshot
+                                </button>
+                            </div>
+
+                            <div id="cameraPreviewWrap" style="display: none; margin-top: 16px;">
+                                <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Processed Signature:</div>
+                                <canvas id="signatureCameraCanvas" style="max-height: 150px; border: 1px solid #e5e7eb; border-radius: 4px; background: white;"></canvas>
+                                <div class="modal-tab-footer">
+                                    <button type="button" class="save-tab-btn" id="saveCameraSignatureBtn">Use Captured Signature</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic Modules -->
+    <script src="js/signature-pad.js"></script>
+    <script src="js/signature-modal.js"></script>
+    <script src="js/pdf-viewer.js"></script>
+    <script src="js/pdf-signer.js"></script>
+    <script src="js/pdf-text-editor.js"></script>
+    <script src="js/pdf-embedder.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
