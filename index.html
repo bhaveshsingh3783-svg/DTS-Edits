@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Easy Fill &amp; Sign PDF Online - DTS</title>
-    <meta name="description" content="Sign PDF documents online for free with DTS. Type your signature, draw with touchpad or mouse, or upload signature image with automatic white paper background removal.">
+    <title>DTS PDF Studio - Edit, Sign, Header &amp; Convert PDF</title>
+    <meta name="description" content="Complete local-first PDF editing suite: multi-page independent signatures, behind-text headers and letterheads, PDF to JPG/PNG, and Image to PDF converter.">
 
     <!-- Fonts: Inter + All 12 Signature Cursive Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,10 +13,11 @@
 
     <!-- FontAwesome 6 for crisp icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    
-    <!-- PDF.js, PDF-Lib and Tesseract.js Engines -->
+
+    <!-- PDF.js, PDF-Lib, JSZip, and Tesseract.js Engines -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
     <!-- Custom Styles -->
@@ -26,14 +27,28 @@
 
     <!-- Main Navigation Header -->
     <header class="main-header">
-        <a href="#" class="brand">
+        <a href="javascript://" id="brandHomeLink" class="brand">
             <div class="brand-logo-icon">DTS</div>
             <span class="brand-text">DTS</span>
-            <span class="brand-badge">PDF Fill &amp; Sign</span>
+            <span class="brand-badge">PDF Studio</span>
         </a>
+
+        <!-- Integrated Workflow Switcher -->
+        <nav class="header-nav-tabs" aria-label="PDF Tools Navigation">
+            <button type="button" class="header-nav-tab active" data-nav="editor" id="navEditorBtn">
+                <i class="fa-solid fa-pen-nib"></i> <span>Edit &amp; Sign</span>
+            </button>
+            <button type="button" class="header-nav-tab" data-nav="pdf-to-image" id="navPdfToImgBtn">
+                <i class="fa-regular fa-images"></i> <span>PDF to Images</span>
+            </button>
+            <button type="button" class="header-nav-tab" data-nav="image-to-pdf" id="navImgToPdfBtn">
+                <i class="fa-solid fa-file-pdf"></i> <span>Images to PDF</span>
+            </button>
+        </nav>
+
         <div class="header-right">
-            <button id="uploadAnotherDocBtn" class="header-btn" title="Open new document">
-                <i class="fa-solid fa-folder-open"></i> Open PDF
+            <button id="uploadAnotherDocBtn" class="header-btn" title="Open new PDF document">
+                <i class="fa-solid fa-folder-open"></i> <span>Open PDF</span>
             </button>
         </div>
     </header>
@@ -41,8 +56,8 @@
     <!-- Upload Landing Screen (Visible on start) -->
     <section id="uploadView" class="upload-container">
         <div class="upload-header">
-            <h1>Fill &amp; Sign PDF</h1>
-            <p>Fill out and sign your PDF documents with legally binding electronic signatures.</p>
+            <h1>Edit, Sign &amp; Convert PDF</h1>
+            <p>Fill, sign &amp; add behind-text headers/letterheads across multiple pages independently, or convert between PDF and images locally in your browser.</p>
         </div>
 
         <div id="uploadDropArea" class="upload-card">
@@ -59,13 +74,31 @@
                 <i class="fa-solid fa-file-signature"></i> or start with a sample authorization document
             </a>
         </div>
+
+        <!-- Integrated Quick Tool Cards -->
+        <div class="landing-tools-grid">
+            <button type="button" class="landing-tool-card" id="landingPdfToImgBtn">
+                <div class="landing-tool-icon blue"><i class="fa-regular fa-images"></i></div>
+                <div class="landing-tool-info">
+                    <div class="landing-tool-title">PDF to Images</div>
+                    <div class="landing-tool-desc">Convert PDF pages to high-DPI JPG or PNG &amp; download as ZIP</div>
+                </div>
+            </button>
+            <button type="button" class="landing-tool-card" id="landingImgToPdfBtn">
+                <div class="landing-tool-icon green"><i class="fa-solid fa-file-pdf"></i></div>
+                <div class="landing-tool-info">
+                    <div class="landing-tool-title">Images to PDF</div>
+                    <div class="landing-tool-desc">Combine JPG, PNG &amp; WebP images into a single editable PDF</div>
+                </div>
+            </button>
+        </div>
     </section>
 
     <!-- Editor Workspace (Visible once document is loaded) -->
     <div id="editorView">
         <!-- Sticky Tool Ribbon -->
         <div class="tools-menu-bar">
-            <div class="tools-group">
+            <div class="tools-group tools-scrollable">
                 <button type="button" class="tool-btn" data-tool="text" id="toolbarTextBtn" title="Full PDF text editing (click existing text to edit inline, or click anywhere to add text)">
                     <i class="fa-solid fa-font"></i> <span>Text</span>
                 </button>
@@ -85,9 +118,7 @@
                     </button>
                     <div class="sign-dropdown-menu image-opts">
                         <div class="dropdown-section-title">Saved Images</div>
-                        <ul class="scrollable-entries" id="savedImagesList">
-                            <!-- Populated with recent/saved images from localStorage -->
-                        </ul>
+                        <ul class="scrollable-entries" id="savedImagesList"></ul>
                         <div class="dropdown-divider"></div>
                         <div class="new-signature-action">
                             <button type="button" class="new-signature-btn" id="newImageUploadBtn">
@@ -97,16 +128,14 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <!-- Signature Dropdown Button Group -->
                 <div id="signDropdownBtnGroup" class="sign-dropdown-container">
                     <button type="button" class="tool-btn active" data-tool="sign" title="Create or place signature">
                         <i class="fa-solid fa-signature"></i> <span>Sign</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
                     </button>
                     <div class="sign-dropdown-menu sign-opts">
-                        <ul class="scrollable-entries">
-                            <!-- Populated with saved signatures and initials from localStorage -->
-                        </ul>
+                        <ul class="scrollable-entries"></ul>
                         <div class="dropdown-divider"></div>
                         <div class="new-signature-action">
                             <button type="button" class="new-signature-btn" id="add-signature-link">
@@ -115,6 +144,63 @@
                             <button type="button" class="new-signature-btn secondary-btn" id="add-initials-link">
                                 <i class="fa-solid fa-font"></i> New Initials
                             </button>
+                        </div>
+                        <div class="dropdown-divider"></div>
+                        <div class="dropdown-section-title">Multi-Page Actions</div>
+                        <div class="sig-dropdown-page-actions">
+                            <button type="button" class="sig-dd-btn" id="ddSigApplyCurrentBtn"><i class="fa-solid fa-file"></i> Apply to current page</button>
+                            <button type="button" class="sig-dd-btn" id="ddSigApplyAllBtn"><i class="fa-solid fa-copy"></i> Apply to all pages</button>
+                            <button type="button" class="sig-dd-btn" id="ddSigApplySelectedBtn"><i class="fa-solid fa-list-check"></i> Apply to selected pages...</button>
+                            <button type="button" class="sig-dd-btn danger" id="ddSigRemoveCurrentBtn"><i class="fa-solid fa-eraser"></i> Remove from current page</button>
+                            <button type="button" class="sig-dd-btn danger" id="ddSigRemoveAllBtn"><i class="fa-solid fa-trash-can"></i> Remove from all pages</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Header / Letterhead Dropdown Button Group (Exact mirror of Sign; sinks behind PDF text) -->
+                <div id="templateDropdownBtnGroup" class="sign-dropdown-container">
+                    <button type="button" class="tool-btn" data-tool="template" id="toolbarTemplateBtn" title="Upload &amp; place Header / Letterhead / Watermark image like Sign (sinks behind text)">
+                        <i class="fa-regular fa-file-image"></i> <span>Header</span> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 4px;"></i>
+                    </button>
+                    <div class="sign-dropdown-menu template-opts">
+                        <div class="dropdown-section-title">Saved Headers</div>
+                        <ul class="scrollable-entries" id="savedTemplatesList"></ul>
+                        <div class="dropdown-divider"></div>
+                        <div class="new-signature-action">
+                            <button type="button" class="new-signature-btn" id="ddUploadTemplateBtn">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Header / Letterhead
+                            </button>
+                            <input type="file" id="ddTplQuickFileInput" accept=".png,.jpg,.jpeg,.webp" style="display: none;">
+                            <label class="dd-save-check" title="Keep uploaded letterhead saved locally for future sessions">
+                                <input type="checkbox" id="saveHeaderFutureCheck" checked>
+                                <span>Save uploaded header for future use</span>
+                            </label>
+                            <div class="dd-tpl-settings">
+                                <div class="dd-tpl-pill-row">
+                                    <button type="button" class="dd-tpl-pill dd-tpl-bg-btn active" data-tpl-bg="transparent" title="Remove white paper background">Transparent BG</button>
+                                    <button type="button" class="dd-tpl-pill dd-tpl-bg-btn" data-tpl-bg="original" title="Keep original image pixels">Original</button>
+                                </div>
+                                <div class="dd-tpl-pill-row">
+                                    <button type="button" class="dd-tpl-pill dd-tpl-layer-btn active" data-layer="scanned-low-opacity" title="Multiply blend sinks watermark below dark text & white cell fills">Multiply (Sink in Text)</button>
+                                    <button type="button" class="dd-tpl-pill dd-tpl-layer-btn" data-layer="behind" title="Places physically behind vector PDF text only">Behind Page Only</button>
+                                </div>
+                                <label class="dd-tpl-opacity-row">
+                                    <span>Opacity <strong id="ddTplOpacityVal">100%</strong></span>
+                                    <input type="range" id="ddTplOpacitySlider" min="10" max="100" value="100" step="1">
+                                </label>
+                                <button type="button" class="dd-tpl-fit-btn" id="ddTplFitFullBtn">
+                                    <i class="fa-solid fa-expand"></i> Fit Full Current Page
+                                </button>
+                            </div>
+                        </div>
+                        <div class="dropdown-divider"></div>
+                        <div class="dropdown-section-title">Multi-Page Actions</div>
+                        <div class="sig-dropdown-page-actions">
+                            <button type="button" class="sig-dd-btn" id="ddTplApplyCurrentBtn"><i class="fa-solid fa-file"></i> Apply to current page</button>
+                            <button type="button" class="sig-dd-btn" id="ddTplApplyAllBtn"><i class="fa-solid fa-copy"></i> Apply to all pages</button>
+                            <button type="button" class="sig-dd-btn" id="ddTplApplySelectedBtn"><i class="fa-solid fa-list-check"></i> Apply to selected pages...</button>
+                            <button type="button" class="sig-dd-btn danger" id="ddTplRemoveCurrentBtn"><i class="fa-solid fa-eraser"></i> Remove from current page</button>
+                            <button type="button" class="sig-dd-btn danger" id="ddTplRemoveAllBtn"><i class="fa-solid fa-trash-can"></i> Remove from all pages</button>
                         </div>
                     </div>
                 </div>
@@ -126,9 +212,7 @@
                     </button>
                     <div class="sign-dropdown-menu date-opts">
                         <div class="dropdown-section-title">Select Date Format</div>
-                        <ul class="scrollable-entries date-format-list" id="dateFormatList">
-                            <!-- Populated dynamically with today's formatted dates -->
-                        </ul>
+                        <ul class="scrollable-entries date-format-list" id="dateFormatList"></ul>
                     </div>
                 </div>
 
@@ -164,10 +248,58 @@
                 </button>
             </div>
 
-            <!-- Zoom Controls -->
-            <div class="tools-group">
-                <button type="button" class="tool-btn" id="zoomOutHeaderBtn" title="Zoom out"><i class="fa-solid fa-minus"></i></button>
-                <button type="button" class="tool-btn" id="zoomInHeaderBtn" title="Zoom in"><i class="fa-solid fa-plus"></i></button>
+            <!-- History, Page Switcher & Zoom Controls -->
+            <div class="tools-group tools-right-controls">
+                <button type="button" class="tool-btn icon-only-btn" id="undoBtn" title="Undo (Ctrl+Z)" disabled>
+                    <i class="fa-solid fa-rotate-left"></i>
+                </button>
+                <button type="button" class="tool-btn icon-only-btn" id="redoBtn" title="Redo (Ctrl+Y)" disabled>
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+                <div class="toolbar-v-sep"></div>
+                <div class="page-nav-pill" title="Jump to page">
+                    <button type="button" class="page-nav-arrow" id="prevPageBtn" title="Previous page"><i class="fa-solid fa-chevron-left"></i></button>
+                    <span class="page-nav-text">
+                        <input type="number" id="currentPageInput" min="1" value="1" aria-label="Current page">
+                        <span>/ <strong id="totalPagesLabel">1</strong></span>
+                    </span>
+                    <button type="button" class="page-nav-arrow" id="nextPageBtn" title="Next page"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+                <div class="toolbar-v-sep"></div>
+                <button type="button" class="tool-btn icon-only-btn" id="zoomOutHeaderBtn" title="Zoom out"><i class="fa-solid fa-minus"></i></button>
+                <span class="zoom-percent-label" id="zoomPercentLabel">125%</span>
+                <button type="button" class="tool-btn icon-only-btn" id="zoomInHeaderBtn" title="Zoom in"><i class="fa-solid fa-plus"></i></button>
+                <button type="button" class="tool-btn icon-only-btn mobile-thumbs-toggle" id="toggleThumbSidebarBtn" title="Toggle page thumbnails">
+                    <i class="fa-solid fa-table-columns"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Contextual Signature Multi-Page Bar (Appears when a signature is selected or active) -->
+        <div id="signaturePageActionsBar" class="sig-context-bar" style="display: none;">
+            <div class="sig-context-left">
+                <span class="sig-context-badge"><i id="sigContextIcon" class="fa-solid fa-signature"></i> <span id="sigContextLabel">Signature Selected</span></span>
+                <span class="sig-context-hint" id="sigContextHint">Independent per page — drag, resize &amp; rotate freely</span>
+                <div id="tplContextControls" class="tpl-ctx-controls" style="display: none;">
+                    <label class="tpl-ctx-label">Opacity <span id="ctxTplOpacityVal">100%</span>
+                        <input type="range" id="ctxTplOpacitySlider" min="10" max="100" value="100" step="1">
+                    </label>
+                    <select id="ctxTplLayerSelect" class="tpl-ctx-select" title="Layer blend mode relative to PDF text & tables">
+                        <option value="scanned-low-opacity">Multiply (Sink in Text)</option>
+                        <option value="behind">Behind Page Only</option>
+                    </select>
+                    <button type="button" class="ctx-btn nudge-btn" id="ctxTplMoveUpBtn" title="Move header upside (Arrow Up)"><i class="fa-solid fa-arrow-up"></i> Up</button>
+                    <button type="button" class="ctx-btn nudge-btn" id="ctxTplMoveDownBtn" title="Move header downside (Arrow Down)"><i class="fa-solid fa-arrow-down"></i> Down</button>
+                    <button type="button" class="ctx-btn" id="ctxTplFitFullBtn" title="Stretch selected header edge-to-edge on this page"><i class="fa-solid fa-expand"></i> Fit Full Page</button>
+                    <button type="button" class="ctx-btn" id="ctxTplSaveBtn" title="Save this header locally for future use"><i class="fa-regular fa-bookmark"></i> Save Header</button>
+                </div>
+            </div>
+            <div class="sig-context-btns">
+                <button type="button" class="ctx-btn" id="ctxApplyCurrentBtn"><i class="fa-solid fa-file"></i> Apply Current</button>
+                <button type="button" class="ctx-btn" id="ctxApplyAllBtn"><i class="fa-solid fa-copy"></i> Apply All Pages</button>
+                <button type="button" class="ctx-btn primary" id="ctxApplySelectedBtn"><i class="fa-solid fa-list-check"></i> Selected Pages...</button>
+                <button type="button" class="ctx-btn danger" id="ctxRemoveCurrentBtn"><i class="fa-solid fa-eraser"></i> Remove Current</button>
+                <button type="button" class="ctx-btn danger" id="ctxRemoveAllBtn"><i class="fa-solid fa-trash-can"></i> Remove All</button>
             </div>
         </div>
 
@@ -184,12 +316,401 @@
             </aside>
         </div>
 
-        <!-- Floating Apply Changes Bar at Bottom -->
+        <!-- Floating Save PDF Bar at Bottom -->
         <div class="bottom-fixed-bar">
             <div class="submit-button-container">
                 <button type="button" class="apply-changes-btn" id="save-pdf-btn">
-                    Apply changes <i class="fa-solid fa-chevron-right"></i>
+                    <i class="fa-solid fa-floppy-disk"></i> Save PDF <i class="fa-solid fa-chevron-right"></i>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- Save Success Screen (Integrated Workflow Hub)                         -->
+    <!-- ===================================================================== -->
+    <section id="saveSuccessView" class="success-view-container" style="display: none;">
+        <div class="success-card">
+            <div class="success-check-circle">
+                <i class="fa-solid fa-check"></i>
+            </div>
+            <h2>Your PDF Has Been Saved!</h2>
+            <p id="saveSuccessSubtitle" class="success-subtitle">All signatures, watermarks, headers, and edits were embedded securely in your browser.</p>
+
+            <div class="success-summary-pills" id="saveSuccessStats"></div>
+
+            <div class="success-actions-primary">
+                <button type="button" class="success-btn-primary" id="successDownloadPdfBtn">
+                    <i class="fa-solid fa-download"></i> Download PDF
+                </button>
+                <button type="button" class="success-btn-secondary" id="successContinueEditingBtn">
+                    <i class="fa-solid fa-pen-to-square"></i> Continue Editing
+                </button>
+            </div>
+
+            <div class="success-next-heading">Continue Your Workflow</div>
+            <div class="success-actions-grid">
+                <button type="button" class="success-action-tile" id="successPdfToImagesBtn">
+                    <div class="tile-icon blue"><i class="fa-regular fa-images"></i></div>
+                    <div class="tile-text">
+                        <strong>Convert PDF to Images</strong>
+                        <span>Export saved pages as JPG or PNG (no re-upload)</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-right tile-arrow"></i>
+                </button>
+                <button type="button" class="success-action-tile" id="successImagesToPdfBtn">
+                    <div class="tile-icon green"><i class="fa-solid fa-file-pdf"></i></div>
+                    <div class="tile-text">
+                        <strong>Convert Images to PDF</strong>
+                        <span>Combine JPG, PNG &amp; WebP images into a PDF</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-right tile-arrow"></i>
+                </button>
+                <button type="button" class="success-action-tile" id="successNewDocBtn">
+                    <div class="tile-icon gray"><i class="fa-solid fa-file-circle-plus"></i></div>
+                    <div class="tile-text">
+                        <strong>Start New Document</strong>
+                        <span>Clear workspace and open another PDF</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-right tile-arrow"></i>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PDF to Images Converter View                                          -->
+    <!-- ===================================================================== -->
+    <section id="pdfToImageView" class="converter-view" style="display: none;">
+        <!-- Empty / Upload State -->
+        <div id="p2iEmptyState" class="upload-container">
+            <div class="upload-header">
+                <h1>PDF to Images Converter</h1>
+                <p>Convert every page or selected pages of a PDF into crisp JPG or PNG images. 100% local &amp; private.</p>
+            </div>
+            <div id="p2iDropArea" class="upload-card">
+                <div class="upload-icon-circle blue"><i class="fa-regular fa-images"></i></div>
+                <button type="button" class="upload-main-btn blue">Select PDF file</button>
+                <div class="upload-subtext">or drop PDF file here to convert to JPG / PNG</div>
+                <input type="file" id="p2iFileInput" accept=".pdf" style="display: none;">
+            </div>
+        </div>
+
+        <!-- Converter Workspace -->
+        <div id="p2iWorkspace" class="converter-workspace" style="display: none;">
+            <div class="converter-main">
+                <div class="converter-top-bar">
+                    <div class="converter-file-meta">
+                        <span class="converter-source-badge" id="p2iSourceBadge">Loaded PDF</span>
+                        <strong id="p2iFileName">document.pdf</strong>
+                        <span class="converter-sub-meta" id="p2iFileMeta">0 pages</span>
+                    </div>
+                    <div class="converter-top-actions">
+                        <button type="button" class="header-btn" id="p2iChangePdfBtn"><i class="fa-solid fa-upload"></i> Upload Other PDF</button>
+                        <button type="button" class="header-btn" id="p2iBackToEditorBtn" style="display: none;"><i class="fa-solid fa-arrow-left"></i> Back to Editor</button>
+                    </div>
+                </div>
+
+                <div class="p2i-selection-toolbar">
+                    <span id="p2iSelectedCountLabel">0 pages selected</span>
+                    <div class="p2i-sel-quick-btns">
+                        <button type="button" class="btn-xs" id="p2iSelectAllBtn">All</button>
+                        <button type="button" class="btn-xs" id="p2iSelectOddBtn">Odd</button>
+                        <button type="button" class="btn-xs" id="p2iSelectEvenBtn">Even</button>
+                        <button type="button" class="btn-xs" id="p2iSelectNoneBtn">Clear</button>
+                    </div>
+                </div>
+
+                <div id="p2iPageThumbGrid" class="p2i-thumb-grid"></div>
+            </div>
+
+            <aside class="converter-sidebar">
+                <div class="conv-sb-title">PDF to Images Options</div>
+
+                <div class="conv-sb-section">
+                    <label class="wh-label">Pages to Convert</label>
+                    <div class="wh-radio-cards">
+                        <label class="wh-radio-card">
+                            <input type="radio" name="p2iPageMode" value="all" checked>
+                            <div>
+                                <div class="wh-rc-title">All Pages</div>
+                                <div class="wh-rc-desc">Convert entire PDF into images</div>
+                            </div>
+                        </label>
+                        <label class="wh-radio-card">
+                            <input type="radio" name="p2iPageMode" value="selected">
+                            <div>
+                                <div class="wh-rc-title">Selected Pages</div>
+                                <div class="wh-rc-desc">Click thumbnails or enter page range</div>
+                            </div>
+                        </label>
+                    </div>
+                    <div id="p2iRangeWrap" style="display: none; margin-top: 8px;">
+                        <input type="text" id="p2iPageRangeInput" class="wh-input" placeholder="e.g. 1, 3-5">
+                    </div>
+                </div>
+
+                <div class="conv-sb-section">
+                    <label class="wh-label">Output Format</label>
+                    <div class="wh-segment-control">
+                        <button type="button" class="wh-seg-btn p2i-format-btn active" data-format="jpg">JPG</button>
+                        <button type="button" class="wh-seg-btn p2i-format-btn" data-format="png">PNG</button>
+                    </div>
+                </div>
+
+                <div class="conv-sb-section">
+                    <label class="wh-label">Resolution (DPI) <span id="p2iDpiVal" class="conv-val-badge">150 DPI</span></label>
+                    <div class="conv-option-cards-3">
+                        <button type="button" class="conv-option-card p2i-dpi-card" data-dpi="72">
+                            <strong>72 DPI</strong>
+                            <small>Web</small>
+                        </button>
+                        <button type="button" class="conv-option-card p2i-dpi-card active" data-dpi="150">
+                            <strong>150 DPI</strong>
+                            <small>Recommended</small>
+                        </button>
+                        <button type="button" class="conv-option-card p2i-dpi-card" data-dpi="300">
+                            <strong>300 DPI</strong>
+                            <small>High / Print</small>
+                        </button>
+                    </div>
+                    <input type="range" id="p2iDpiSlider" min="72" max="300" step="6" value="150" class="conv-range-full">
+                </div>
+
+                <div class="conv-sb-section">
+                    <div id="p2iQualityControlWrap">
+                        <div class="wh-slider-row">
+                            <label>JPG Quality <span id="p2iQualityVal">92%</span></label>
+                            <input type="range" id="p2iQualitySlider" min="20" max="100" value="92" step="2">
+                        </div>
+                    </div>
+                    <div id="p2iPngLosslessNote" class="conv-info-note" style="display: none;">
+                        <i class="fa-solid fa-circle-check"></i> PNG uses lossless compression with crisp text edges.
+                    </div>
+                </div>
+
+                <div id="p2iProgressWrap" class="conv-progress-wrap" style="display: none;">
+                    <div class="conv-progress-track"><div id="p2iProgressBar" class="conv-progress-fill"></div></div>
+                    <div id="p2iProgressText" class="conv-progress-text">Converting...</div>
+                </div>
+
+                <button type="button" class="conv-cta-btn" id="p2iConvertBtn">
+                    <i class="fa-solid fa-bolt"></i> Convert to Images
+                </button>
+            </aside>
+        </div>
+
+        <!-- Results Gallery -->
+        <div id="p2iResultsSection" class="converter-results" style="display: none;">
+            <div class="results-header-bar">
+                <div>
+                    <h2>Converted Images Ready</h2>
+                    <p id="p2iResultsSummary"></p>
+                </div>
+                <div class="results-header-actions">
+                    <button type="button" class="header-btn" id="p2iBackToOptionsBtn"><i class="fa-solid fa-sliders"></i> Change Options</button>
+                    <button type="button" class="conv-cta-btn inline" id="p2iDownloadZipBtn"><i class="fa-solid fa-file-zipper"></i> Download All as ZIP</button>
+                </div>
+            </div>
+            <div id="p2iResultsGrid" class="p2i-results-grid"></div>
+
+            <!-- Direct Image-to-PDF Continuation Option at Bottom -->
+            <div id="p2iBottomNextBar" class="p2i-bottom-next-bar">
+                <div class="p2i-bottom-info">
+                    <div class="p2i-bottom-icon"><i class="fa-solid fa-file-pdf"></i></div>
+                    <div>
+                        <div class="p2i-bottom-title">Create PDF Directly From These Converted Images</div>
+                        <div class="p2i-bottom-sub" id="p2iBottomSourceText">Use only the converted images from this PDF — reorder, adjust margins &amp; rebuild PDF in one click.</div>
+                    </div>
+                </div>
+                <div class="p2i-bottom-actions">
+                    <button type="button" class="header-btn" id="p2iBottomZipBtn"><i class="fa-solid fa-file-zipper"></i> Download All (ZIP)</button>
+                    <button type="button" class="conv-cta-btn inline" id="p2iToI2pBtn"><i class="fa-solid fa-arrow-right-arrow-left"></i> Convert These Images to PDF</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- Images to PDF Converter View                                          -->
+    <!-- ===================================================================== -->
+    <section id="imageToPdfView" class="converter-view" style="display: none;">
+        <!-- Empty Upload State -->
+        <div id="i2pEmptyState" class="upload-container">
+            <div class="upload-header">
+                <h1>Images to PDF Converter</h1>
+                <p>Combine JPG, JPEG, PNG, and WebP images into a single PDF. Reorder, rotate, set orientation &amp; margins, and edit right away.</p>
+            </div>
+            <div id="i2pDropArea" class="upload-card">
+                <div class="upload-icon-circle"><i class="fa-solid fa-file-pdf"></i></div>
+                <button type="button" class="upload-main-btn">Select Images</button>
+                <div class="upload-subtext">or drop multiple JPG, PNG, or WebP images here</div>
+                <input type="file" id="i2pFileInput" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple style="display: none;">
+            </div>
+        </div>
+
+        <!-- Converter Workspace -->
+        <div id="i2pWorkspace" class="converter-workspace" style="display: none;">
+            <div class="converter-main" id="i2pGridWrap">
+                <div class="converter-top-bar">
+                    <div class="converter-file-meta">
+                        <span class="converter-source-badge green" id="i2pCountBadge">0 images</span>
+                        <span>Drag &amp; drop cards to reorder pages before converting</span>
+                    </div>
+                    <div class="converter-top-actions">
+                        <button type="button" class="header-btn" id="i2pAddMoreBtn"><i class="fa-solid fa-plus"></i> Add Images</button>
+                        <button type="button" class="header-btn" id="i2pSortNameBtn"><i class="fa-solid fa-arrow-down-a-z"></i> Sort</button>
+                        <button type="button" class="header-btn danger" id="i2pClearAllBtn"><i class="fa-solid fa-trash"></i> Clear</button>
+                    </div>
+                </div>
+                <div id="i2pImageGrid" class="i2p-image-grid"></div>
+            </div>
+
+            <aside class="converter-sidebar">
+                <div class="conv-sb-title">Image to PDF Options</div>
+
+                <div class="conv-sb-section" id="i2pOrientSection">
+                    <label class="wh-label">Page Orientation</label>
+                    <div class="conv-option-cards-2">
+                        <button type="button" class="conv-option-card i2p-orient-card active" data-orient="portrait">
+                            <i class="fa-regular fa-file"></i>
+                            <strong>Portrait</strong>
+                        </button>
+                        <button type="button" class="conv-option-card i2p-orient-card" data-orient="landscape">
+                            <i class="fa-regular fa-file fa-rotate-90"></i>
+                            <strong>Landscape</strong>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="conv-sb-section">
+                    <label class="wh-label">Page Size</label>
+                    <select id="i2pPageSizeSelect" class="wh-select">
+                        <option value="A4" selected>A4 (210 × 297 mm)</option>
+                        <option value="letter">US Letter (8.5 × 11 in)</option>
+                        <option value="fit">Fit (Original image size)</option>
+                    </select>
+                </div>
+
+                <div class="conv-sb-section">
+                    <label class="wh-label">Page Margins <span id="i2pCustomMarginVal" class="conv-val-badge">20 pt</span></label>
+                    <div class="conv-option-cards-3">
+                        <button type="button" class="conv-option-card i2p-margin-card" data-margin="0">
+                            <strong>None</strong>
+                            <small>0 pt</small>
+                        </button>
+                        <button type="button" class="conv-option-card i2p-margin-card active" data-margin="20">
+                            <strong>Small</strong>
+                            <small>20 pt</small>
+                        </button>
+                        <button type="button" class="conv-option-card i2p-margin-card" data-margin="40">
+                            <strong>Big</strong>
+                            <small>40 pt</small>
+                        </button>
+                    </div>
+                    <input type="range" id="i2pCustomMarginSlider" min="0" max="100" step="2" value="20" class="conv-range-full">
+                </div>
+
+                <div id="i2pProgressWrap" class="conv-progress-wrap" style="display: none;">
+                    <div class="conv-progress-track"><div id="i2pProgressBar" class="conv-progress-fill"></div></div>
+                    <div id="i2pProgressText" class="conv-progress-text">Creating PDF...</div>
+                </div>
+
+                <button type="button" class="conv-cta-btn" id="i2pConvertBtn">
+                    <i class="fa-solid fa-file-pdf"></i> Convert to PDF
+                </button>
+            </aside>
+        </div>
+
+        <!-- Output Result Screen -->
+        <div id="i2pResultSection" class="success-view-container" style="display: none;">
+            <div class="success-card">
+                <div class="success-check-circle"><i class="fa-solid fa-check"></i></div>
+                <h2>PDF Created Successfully!</h2>
+                <p id="i2pResultSummary" class="success-subtitle"></p>
+                <div class="success-actions-primary">
+                    <button type="button" class="success-btn-primary" id="i2pDownloadPdfBtn">
+                        <i class="fa-solid fa-download"></i> Download PDF
+                    </button>
+                    <button type="button" class="success-btn-secondary accent" id="i2pOpenInEditorBtn">
+                        <i class="fa-solid fa-pen-nib"></i> Open in PDF Editor
+                    </button>
+                </div>
+                <div style="margin-top: 16px;">
+                    <button type="button" class="header-btn" id="i2pBackToListBtn" style="margin: 0 auto;">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Images &amp; Options
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- Apply Signature / Element to Selected Pages Modal                     -->
+    <!-- ===================================================================== -->
+    <div id="applySignaturePagesModal" class="modal-overlay" style="display: none;">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-header">
+                <div class="modal-title" id="applyPagesModalTitle">Apply Signature to Selected Pages</div>
+                <button type="button" class="modal-close-btn" id="applyPagesCloseBtn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 13px; color: #4b5563; margin-bottom: 12px;">
+                    Each selected page receives its own independent editable copy that you can drag, resize, rotate, or delete individually.
+                </p>
+
+                <div class="apply-pages-quick-bar">
+                    <button type="button" class="btn-xs" id="apQuickAllBtn">Select All</button>
+                    <button type="button" class="btn-xs" id="apQuickOddBtn">Odd</button>
+                    <button type="button" class="btn-xs" id="apQuickEvenBtn">Even</button>
+                    <button type="button" class="btn-xs" id="apQuickNoneBtn">Clear</button>
+                </div>
+
+                <div id="applyPagesCheckboxGrid" class="apply-pages-grid"></div>
+
+                <div style="margin-top: 12px;">
+                    <label class="wh-label">Or enter page range</label>
+                    <input type="text" id="applyPagesRangeInput" class="wh-input" placeholder="e.g. 1, 2-4">
+                </div>
+
+                <div id="applyPagesPositionWrap" style="margin-top: 12px;">
+                    <label class="wh-label">Initial Placement Position</label>
+                    <select id="applyPagesPresetPos" class="wh-select">
+                        <option value="bottom-right">Bottom Right</option>
+                        <option value="bottom-center">Bottom Center</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="top-left">Top Left</option>
+                        <option value="top-right">Top Right</option>
+                        <option value="center">Center</option>
+                    </select>
+                </div>
+
+                <div class="modal-tab-footer" style="gap: 10px;">
+                    <button type="button" class="header-btn" id="applyPagesCancelBtn">Cancel</button>
+                    <button type="button" class="save-tab-btn" id="applyPagesConfirmBtn">
+                        <i class="fa-solid fa-check"></i> Apply to Selected Pages
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- Lightbox Image Preview Modal                                          -->
+    <!-- ===================================================================== -->
+    <div id="mediaLightboxModal" class="modal-overlay lightbox-overlay" style="display: none;">
+        <div class="lightbox-dialog">
+            <div class="lightbox-header">
+                <div>
+                    <strong id="lightboxTitle">Preview</strong>
+                    <span id="lightboxMeta" class="lightbox-meta"></span>
+                </div>
+                <button type="button" class="modal-close-btn" id="lightboxCloseBtn">&times;</button>
+            </div>
+            <div class="lightbox-body">
+                <button type="button" class="lightbox-nav-btn prev" id="lightboxPrevBtn" title="Previous"><i class="fa-solid fa-chevron-left"></i></button>
+                <img id="lightboxImage" src="" alt="Preview">
+                <button type="button" class="lightbox-nav-btn next" id="lightboxNextBtn" title="Next"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
         </div>
     </div>
@@ -201,7 +722,7 @@
                 <div class="modal-title" id="signatureModalTitle">Create signature</div>
                 <button type="button" class="modal-close-btn" data-dismiss="modal">&times;</button>
             </div>
-            
+
             <div class="modal-body">
                 <div class="modal-top-bar">
                     <label class="save-signature-checkbox">
@@ -219,14 +740,12 @@
 
                 <!-- Tab Content Panes -->
                 <div id="signatureTabContent" class="tab-content">
-                    
                     <!-- Tab 1: Type Signature -->
                     <div id="signature-typed" class="tab-pane active">
                         <div class="type-input-group">
                             <input type="text" id="signatureName" class="type-input" value="Alex Appleseed" placeholder="Type your name">
                         </div>
 
-                        <!-- 7 Signature Color Swatches -->
                         <div class="signatureColorPicker" id="signatureTypeColorPicker">
                             <i style="color: #4d6de6" class="fa-solid fa-circle" title="Royal Blue"></i>
                             <i style="color: #2b4ea1" class="fa-solid fa-circle" title="Navy Blue"></i>
@@ -237,7 +756,6 @@
                             <i style="color: #000000" class="fa-solid fa-circle active" title="Black"></i>
                         </div>
 
-                        <!-- 12 Cursive Signature Font Previews -->
                         <div id="signaturePreviewWrap"></div>
                     </div>
 
@@ -253,7 +771,7 @@
                             <i style="color: #000000" class="fa-solid fa-circle active"></i>
                         </div>
                         <p style="color: #6b7280; font-size: 13px; text-align: center; margin-bottom: 12px;">Sign your name using your mouse, trackpad, or touch screen.</p>
-                        
+
                         <div class="draw-pad-wrapper">
                             <a href="javascript://" id="signaturePadClearBtn"><i class="fa-solid fa-arrow-rotate-left"></i> Clear</a>
                             <canvas id="signaturePadCanvas" width="800" height="280"></canvas>
@@ -264,7 +782,7 @@
                         </div>
                     </div>
 
-                    <!-- Tab 3: Upload Image Signature (3-Version Mode: Original, Transparent A, Transparent B) -->
+                    <!-- Tab 3: Upload Image Signature -->
                     <div id="signature-upload" class="tab-pane">
                         <div class="upload-drop-zone" id="signatureUploadDropZone">
                             <i class="fa-solid fa-file-arrow-up" style="font-size: 36px; color: var(--accent); margin-bottom: 12px;"></i>
@@ -278,10 +796,8 @@
                                 <span class="preview-header-title"><i class="fa-solid fa-layer-group"></i> Select Signature Version:</span>
                                 <button type="button" class="btn-xs" id="changeUploadedImageBtn"><i class="fa-solid fa-arrow-rotate-left"></i> Change Image</button>
                             </div>
-                            
-                            <!-- 3 Version Cards Grid -->
+
                             <div class="signature-image-version-grid" id="signatureImageVersionGrid">
-                                <!-- Card 1: Original -->
                                 <div class="signature-image-version-card" id="signatureImageOriginal" data-version="original">
                                     <div class="version-preview-box">
                                         <img src="" alt="Original" class="version-preview-img">
@@ -293,7 +809,6 @@
                                     <div class="version-check"><i class="fa-solid fa-check"></i></div>
                                 </div>
 
-                                <!-- Card 2: Transparent A (Light/White knockout) -->
                                 <div class="signature-image-version-card" id="signatureImageOptimized0" data-version="transparentA">
                                     <div class="version-preview-box">
                                         <img src="" alt="Transparent A" class="version-preview-img">
@@ -305,7 +820,6 @@
                                     <div class="version-check"><i class="fa-solid fa-check"></i></div>
                                 </div>
 
-                                <!-- Card 3: Transparent B (Adaptive threshold + contrast) -->
                                 <div class="signature-image-version-card active" id="signatureImageOptimized1" data-version="transparentB">
                                     <div class="version-preview-box">
                                         <img src="" alt="Transparent B" class="version-preview-img">
@@ -318,7 +832,6 @@
                                 </div>
                             </div>
 
-                            <!-- Optional fine-tuning threshold slider -->
                             <div class="upload-fine-tune-bar">
                                 <label for="uploadThresholdSlider"><i class="fa-solid fa-sliders"></i> Background Sensitivity:</label>
                                 <input type="range" id="uploadThresholdSlider" min="100" max="240" value="185" step="5">
@@ -338,7 +851,7 @@
                         <div class="camera-container">
                             <p id="cameraStatusNotice" style="color: #6b7280; font-size: 13px; margin-bottom: 10px;">Hold your signed paper in front of the camera:</p>
                             <video id="signatureCameraVideo" class="camera-video-stream" autoplay playsinline></video>
-                            
+
                             <div class="camera-controls">
                                 <button type="button" id="signatureCameraCaptureBtn" class="camera-capture-btn">
                                     <i class="fa-solid fa-camera"></i> Take Snapshot
@@ -354,19 +867,23 @@
                             </div>
                         </div>
                     </div>
-
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Application Logic Modules -->
+    <script src="js/zip-utils.js"></script>
+    <script src="js/history-manager.js"></script>
     <script src="js/signature-pad.js"></script>
     <script src="js/signature-modal.js"></script>
     <script src="js/pdf-viewer.js"></script>
     <script src="js/pdf-signer.js"></script>
     <script src="js/pdf-text-editor.js"></script>
+    <script src="js/watermark-header.js"></script>
     <script src="js/pdf-embedder.js"></script>
+    <script src="js/pdf-to-image.js"></script>
+    <script src="js/image-to-pdf.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

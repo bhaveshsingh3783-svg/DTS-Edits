@@ -16,10 +16,11 @@ class PDFTextEditor {
     constructor(viewer, signer) {
         this.viewer = viewer;
         this.signer = signer;
+        this.historyManager = null;
         this.isActive = false;
         this.mode = 'edit'; // 'edit' or 'add'
         this.activeTextBox = null;
-        this.textItems = []; // Array of { id, pageNum, x, y, width, height, text, font, size, color, align, bold, italic, isExisting, originalBounds, isScannedMatch, ... }
+        this.textItems = []; // Array of { id, pageNum, x, y, width, height, normX, normY, normWidth, normHeight, normFontSize, text, font, size, color, align, bold, italic, isExisting, originalBounds, isScannedMatch, ... }
         this.pageTextData = new Map(); // pageNum -> array of raw PDF.js text items
         this.scannedPages = new Set(); // set of page numbers detected as scanned/rasterized
         this.tesseractWorker = null;
@@ -285,9 +286,63 @@ class PDFTextEditor {
         box.height = Math.max(box.height, editor.scrollHeight + 8);
         box.element.style.width = `${box.width}px`;
         box.element.style.height = `${box.height}px`;
+        this._updateNormalizedBox(box);
 
         if (box.isScannedMatch) {
             this.applyScannedDocumentVisualMatching(box);
+        }
+    }
+
+    setHistoryManager(hm) {
+        this.historyManager = hm;
+    }
+
+    _recordHistory(label) {
+        if (this.historyManager && !this.historyManager.isRestoring) {
+            this.historyManager.record(label);
+        }
+    }
+
+    _updateNormalizedBox(box) {
+        if (!box) return;
+        const size = this.viewer.getPageLogicalSize(box.pageNum);
+        const pw = Math.max(1, size.width);
+        const ph = Math.max(1, size.height);
+        box.normX = box.x / pw;
+        box.normY = box.y / ph;
+        box.normWidth = box.width / pw;
+        box.normHeight = box.height / ph;
+        box.normFontSize = box.fontSize / ph;
+    }
+
+    relayoutAllItems() {
+        for (const box of this.textItems) {
+            const pageWrap = this.viewer.getPageWrap(box.pageNum);
+            if (!pageWrap) continue;
+            box.pageWrap = pageWrap;
+            if (!box.element.parentElement || box.element.parentElement !== pageWrap) {
+                pageWrap.appendChild(box.element);
+            }
+            const size = this.viewer.getPageLogicalSize(box.pageNum);
+            if (typeof box.normX === 'number') {
+                box.x = box.normX * size.width;
+                box.y = box.normY * size.height;
+                box.width = box.normWidth * size.width;
+                box.height = box.normHeight * size.height;
+                if (typeof box.normFontSize === 'number') {
+                    box.fontSize = Math.max(6, Math.round(box.normFontSize * size.height));
+                }
+            }
+            box.element.style.left = `${box.x}px`;
+            box.element.style.top = `${box.y}px`;
+            box.element.style.width = `${box.width}px`;
+            box.element.style.height = `${box.height}px`;
+            box.element.style.transform = `rotate(${box.rotation || 0}deg)`;
+            const content = box.element.querySelector('.pdf-text-editor-content');
+            if (content) {
+                content.style.fontSize = `${box.fontSize}px`;
+                content.style.lineHeight = `${Math.round(box.fontSize * 1.25)}px`;
+            }
         }
     }
 
@@ -342,13 +397,17 @@ class PDFTextEditor {
      * Parse text items for all pages of loaded document
      */
     async extractTextFromAllPages() {
-        if (!this.viewer.pdfDoc) return;
+        const docRef = this.viewer.pdfDoc;
+        if (!docRef) return;
         const total = this.viewer.totalPages;
 
         for (let i = 1; i <= total; i++) {
+            if (docRef !== this.viewer.pdfDoc) return;
             try {
-                const page = await this.viewer.pdfDoc.getPage(i);
+                const page = await docRef.getPage(i);
+                if (docRef !== this.viewer.pdfDoc) return;
                 const textContent = await page.getTextContent({ normalizeWhitespace: true });
+                if (docRef !== this.viewer.pdfDoc) return;
                 this.pageTextData.set(i, textContent.items || []);
 
                 // Detect if page is a scan: text items is 0 or less than 5 characters
@@ -433,8 +492,9 @@ class PDFTextEditor {
 
             // Coordinate mapping (PDF Y=0 is at bottom, Web Y=0 is at top)
             // item.transform = [scaleX, skewY, skewX, scaleY, transX, transY]
+            const pageSize = this.viewer.getPageLogicalSize(pageNum);
             const x = item.x * scale;
-            const y = (pageWrap.offsetHeight) - (item.y * scale) - (item.height * scale);
+            const y = pageSize.height - (item.y * scale) - (item.height * scale);
             const w = Math.max(14, item.width * scale);
             const h = Math.max(12, item.height * scale);
 
@@ -532,8 +592,9 @@ class PDFTextEditor {
         spanEl.style.display = 'none';
 
         // Build whiteout underlay bounds (in normalized coordinates)
-        const canvasW = pageWrap.offsetWidth;
-        const canvasH = pageWrap.offsetHeight;
+        const pageSize = this.viewer.getPageLogicalSize(pageNum);
+        const canvasW = pageSize.width;
+        const canvasH = pageSize.height;
         const originalBounds = {
             pageNum,
             normX: (x - 2) / canvasW,
@@ -607,11 +668,12 @@ class PDFTextEditor {
         const clickY = e.clientY - rect.top;
         const pageNum = parseInt(pageWrap.getAttribute('data-page-num'), 10) || 1;
 
-        // Default initial text box dimensions
+        const pageSize = this.viewer.getPageLogicalSize(pageNum);
         const defaultW = 160;
         const defaultH = 36;
-        const posX = Math.max(10, Math.min(pageWrap.offsetWidth - defaultW, clickX - 10));
-        const posY = Math.max(10, Math.min(pageWrap.offsetHeight - defaultH, clickY - 14));
+        const posX = Math.max(10, Math.min(pageSize.width - defaultW, clickX - 10));
+        const posY = Math.max(10, Math.min(pageSize.height - defaultH, clickY - 14));
+        const isScanned = this.scannedPages.has(pageNum);
 
         const textBox = this.createTextBox({
             pageWrap,
@@ -768,6 +830,7 @@ class PDFTextEditor {
         };
 
         this.textItems.push(itemObj);
+        this._updateNormalizedBox(itemObj);
 
         // Apply scanned matching if enabled
         if (isScannedMatch) {
@@ -777,7 +840,12 @@ class PDFTextEditor {
         // Attach interactivity (drag, resize, rotate, repeat, selection)
         this._makeInteractive(itemObj);
 
-        this.selectTextBox(itemObj);
+        if (!config._skipSelect) {
+            this.selectTextBox(itemObj);
+        }
+        if (!config._skipHistory) {
+            this._recordHistory(`Add text on page ${pageNum}`);
+        }
         return itemObj;
     }
 
@@ -796,7 +864,7 @@ class PDFTextEditor {
         if (this.floatingToolbar) this.floatingToolbar.style.display = 'none';
     }
 
-    removeTextBox(box) {
+    removeTextBox(box, skipHistory = false) {
         const idx = this.textItems.indexOf(box);
         if (idx !== -1) this.textItems.splice(idx, 1);
         if (box.element && box.element.parentNode) {
@@ -804,6 +872,9 @@ class PDFTextEditor {
         }
         if (this.activeTextBox === box) {
             this.deselectAll();
+        }
+        if (!skipHistory) {
+            this._recordHistory(`Remove text from page ${box.pageNum}`);
         }
     }
 
@@ -821,10 +892,11 @@ class PDFTextEditor {
             const canvas = pageWrap.querySelector('canvas.page');
             if (!canvas) return null;
             const ctx = canvas.getContext('2d');
-            const dpr = window.devicePixelRatio || 1;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
             const px = Math.max(0, Math.min(canvas.width - 1, Math.round(x * dpr)));
             const py = Math.max(0, Math.min(canvas.height - 1, Math.round(y * dpr)));
             const imgData = ctx.getImageData(px, py, 1, 1).data;
+            if (imgData[3] < 20) return 'rgb(255, 255, 255)';
             return `rgb(${imgData[0]}, ${imgData[1]}, ${imgData[2]})`;
         } catch (e) {
             return null;
@@ -836,7 +908,7 @@ class PDFTextEditor {
             const canvas = box.pageWrap.querySelector('canvas.page');
             if (!canvas) return { ink: '#222326', paper: '#fbfaf8' };
             const ctx = canvas.getContext('2d');
-            const dpr = window.devicePixelRatio || 1;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
             // Sample a 40x40 pixel patch around the text location
             const startX = Math.max(0, Math.min(canvas.width - 40, Math.round(box.x * dpr)));
@@ -849,9 +921,12 @@ class PDFTextEditor {
             let lightR = 250, lightG = 250, lightB = 248;
 
             for (let i = 0; i < data.length; i += 4) {
-                const r = data[i], g = data[i+1], b = data[i+2];
+                const a = data[i+3];
+                const r = a < 20 ? 255 : data[i];
+                const g = a < 20 ? 255 : data[i+1];
+                const b = a < 20 ? 255 : data[i+2];
                 const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-                if (lum < minLuminance && lum > 15) { // dark ink pixel
+                if (lum < minLuminance && lum > 15 && a >= 20) { // dark ink pixel
                     minLuminance = lum;
                     darkR = r; darkG = g; darkB = b;
                 }
@@ -1087,7 +1162,12 @@ class PDFTextEditor {
             });
 
             content.addEventListener('blur', () => {
+                const prev = box.text;
                 box.text = content.textContent;
+                this._updateNormalizedBox(box);
+                if (box.text !== prev) {
+                    this._recordHistory(`Edit text on page ${box.pageNum}`);
+                }
             });
 
             content.addEventListener('focus', () => {
@@ -1133,6 +1213,10 @@ class PDFTextEditor {
             const onMouseUp = () => {
                 window.removeEventListener('mousemove', onMouseMove);
                 window.removeEventListener('mouseup', onMouseUp);
+                this._updateNormalizedBox(box);
+                if (Math.abs(box.x - origX) > 0.5 || Math.abs(box.y - origY) > 0.5) {
+                    this._recordHistory(`Move text on page ${box.pageNum}`);
+                }
             };
 
             window.addEventListener('mousemove', onMouseMove);
@@ -1192,6 +1276,10 @@ class PDFTextEditor {
                 const onResizeUp = () => {
                     window.removeEventListener('mousemove', onResize);
                     window.removeEventListener('mouseup', onResizeUp);
+                    this._updateNormalizedBox(box);
+                    if (Math.abs(box.width - origW) > 0.5 || Math.abs(box.height - origH) > 0.5) {
+                        this._recordHistory(`Resize text on page ${box.pageNum}`);
+                    }
                 };
 
                 window.addEventListener('mousemove', onResize);
@@ -1572,6 +1660,71 @@ class PDFTextEditor {
         ctx.putImageData(imgData, 0, 0);
     }
 
+    exportState() {
+        return this.textItems.map(box => ({
+            id: box.id,
+            pageNum: box.pageNum,
+            normX: box.normX,
+            normY: box.normY,
+            normWidth: box.normWidth,
+            normHeight: box.normHeight,
+            normFontSize: box.normFontSize,
+            fontSize: box.fontSize,
+            rotation: box.rotation || 0,
+            text: box.text,
+            fontFamily: box.fontFamily,
+            color: box.color,
+            align: box.align,
+            bold: box.bold,
+            italic: box.italic,
+            underline: box.underline,
+            isExisting: box.isExisting,
+            originalBounds: box.originalBounds,
+            originalPaperColor: box.originalPaperColor,
+            isScannedMatch: box.isScannedMatch,
+            repeatId: box.repeatId
+        }));
+    }
+
+    restoreState(items) {
+        [...this.textItems].forEach(b => this.removeTextBox(b, true));
+        this.textItems = [];
+        this.deselectAll();
+
+        (items || []).forEach(spec => {
+            const pageWrap = this.viewer.getPageWrap(spec.pageNum);
+            if (!pageWrap) return;
+            const size = this.viewer.getPageLogicalSize(spec.pageNum);
+            const fontSize = typeof spec.normFontSize === 'number'
+                ? Math.max(6, Math.round(spec.normFontSize * size.height))
+                : (spec.fontSize || 14);
+            this.createTextBox({
+                pageWrap,
+                pageNum: spec.pageNum,
+                x: (spec.normX || 0) * size.width,
+                y: (spec.normY || 0) * size.height,
+                width: (spec.normWidth || 0.25) * size.width,
+                height: (spec.normHeight || 0.05) * size.height,
+                fontSize,
+                rotation: spec.rotation || 0,
+                text: spec.text || '',
+                fontFamily: spec.fontFamily || 'Inter',
+                color: spec.color || '#1e293b',
+                align: spec.align || 'left',
+                bold: !!spec.bold,
+                italic: !!spec.italic,
+                underline: !!spec.underline,
+                isExisting: !!spec.isExisting,
+                originalBounds: spec.originalBounds || null,
+                originalPaperColor: spec.originalPaperColor || '#ffffff',
+                isScannedMatch: !!spec.isScannedMatch,
+                repeatId: spec.repeatId || null,
+                _skipSelect: true,
+                _skipHistory: true
+            });
+        });
+    }
+
     /**
      * Get all text items and whiteouts ready for PDFEmbedder to bake into the final PDF
      */
@@ -1579,21 +1732,15 @@ class PDFTextEditor {
         const items = [];
 
         for (const box of this.textItems) {
-            const pageCanvas = box.pageWrap.querySelector('canvas.page');
-            const canvasW = pageCanvas.offsetWidth || pageCanvas.width;
-            const canvasH = pageCanvas.offsetHeight || pageCanvas.height;
-
-
-
-            // 2. Render replacement/new text to ultra-crisp transparent PNG with alignment and scan matching
+            this._updateNormalizedBox(box);
             const dataUrl = await this.renderTextBoxToDataUrl(box);
 
             items.push({
                 pageNum: box.pageNum,
-                normX: box.x / canvasW,
-                normY: box.y / canvasH,
-                normWidth: box.width / canvasW,
-                normHeight: box.height / canvasH,
+                normX: box.normX,
+                normY: box.normY,
+                normWidth: box.normWidth,
+                normHeight: box.normHeight,
                 rotation: box.rotation || 0,
                 dataUrl: dataUrl,
                 type: 'text'
